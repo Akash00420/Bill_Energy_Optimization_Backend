@@ -1,14 +1,10 @@
 const express = require("express");
 const router = express.Router();
-const upload = require("../../middlewares/uploadMiddleware/uploadMiddleware");
 const Bill = require("../../models/billModel/billModel");
+const { protect } = require("../../middlewares/authMiddleware/authMiddleware");
 
-router.post("/upload-bill", upload.single("bill"), async (req, res) => {
+router.post("/upload-bill", protect, async (req, res) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: "No file uploaded" });
-    }
-
     const {
       consumerNumber, customerName, address, consumerType,
       billMonth, billDate, dueDate, unitsBilled, energyCharges,
@@ -16,13 +12,19 @@ router.post("/upload-bill", upload.single("bill"), async (req, res) => {
       grossAmount, rebate, netAmount, loadKVA, securityDeposit,
     } = req.body;
 
+    if (!consumerNumber || !customerName) {
+      return res.status(400).json({ success: false, message: "Consumer number and name are required" });
+    }
+
     const newBill = new Bill({
-      consumerNumber, customerName,
-      address: address || "",
-      consumerType: consumerType || "Domestic",
-      billMonth, 
-      billDate: new Date(billDate),
-      dueDate: new Date(dueDate),
+      userId:             req.user.id,   // ✅ from JWT token
+      consumerNumber,
+      customerName,
+      address:            address || "",
+      consumerType:       consumerType || "Domestic",
+      billMonth,
+      billDate:           new Date(billDate),
+      dueDate:            new Date(dueDate),
       unitsBilled:        parseFloat(unitsBilled) || 0,
       energyCharges:      parseFloat(energyCharges) || 0,
       fixedDemandCharges: parseFloat(fixedDemandCharges) || 0,
@@ -34,7 +36,7 @@ router.post("/upload-bill", upload.single("bill"), async (req, res) => {
       netAmount:          parseFloat(netAmount) || 0,
       loadKVA:            parseFloat(loadKVA) || 0,
       securityDeposit:    parseFloat(securityDeposit) || 0,
-      filePath: req.file.path,
+      filePath:           "manual-entry",
     });
 
     const savedBill = await newBill.save();
@@ -43,9 +45,11 @@ router.post("/upload-bill", upload.single("bill"), async (req, res) => {
       success: true,
       message: "Bill saved successfully",
       billId: savedBill._id,
+      data: savedBill,
     });
 
   } catch (error) {
+    console.error("❌ Upload error:", error.message);
     res.status(500).json({ success: false, message: error.message });
   }
 });
